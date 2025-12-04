@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>全平台·灵感空间</title>
+    <style>
+        :root {
+            --bg-color: #f4f4f9;
+            --note-color: #fff7d1;
+            --note-shadow: rgba(0,0,0,0.1);
+            --text-color: #333;
+            --accent-color: #6c5ce7;
+            --done-color: #a29bfe;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: var(--bg-color);
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            display: flex;
+            /* 默认电脑端：左右布局 */
+            flex-direction: row; 
+        }
+
+        /* === 左侧区域 (便签) === */
+        #left-area {
+            flex: 1;
+            position: relative;
+            border-right: 1px dashed #ccc;
+            background-image: radial-gradient(#e0e0e0 1px, transparent 1px);
+            background-size: 20px 20px;
+            overflow: hidden; /* 防止便签拖出去太远 */
+        }
+
+        .sticky-note {
+            position: absolute;
+            /* 初始位置居中一点 */
+            top: 50px;
+            left: 50px;
+            width: 260px;
+            height: 280px;
+            background-color: var(--note-color);
+            box-shadow: 5px 5px 15px var(--note-shadow);
+            border-radius: 2px 2px 15px 2px;
+            display: flex;
+            flex-direction: column;
+            transform: rotate(-2deg);
+            z-index: 10;
+        }
+
+        .note-header {
+            height: 35px;
+            background-color: rgba(0,0,0,0.05);
+            cursor: grab;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #888;
+            font-size: 12px;
+            user-select: none;
+            touch-action: none; /* 关键：禁止浏览器默认的滚动行为 */
+        }
+        
+        .note-header:active {
+            cursor: grabbing;
+        }
+
+        .note-content {
+            flex: 1;
+            padding: 15px;
+            border: none;
+            outline: none;
+            resize: none;
+            background: transparent;
+            font-size: 16px;
+            line-height: 1.5;
+            color: #444;
+        }
+
+        /* === 右侧区域 (待办) === */
+        #right-area {
+            flex: 1;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            padding: 30px;
+            background-color: white;
+            z-index: 5;
+        }
+
+        .header-bar {
+            display: flex;
+            justify-content: flex-end;
+            margin-bottom: 20px;
+        }
+
+        #date-picker {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            background: #f9f9f9;
+            font-size: 14px;
+        }
+
+        .todo-input-container { margin-bottom: 15px; }
+        
+        #new-todo {
+            width: 100%;
+            padding: 12px 5px;
+            font-size: 16px;
+            border: none;
+            border-bottom: 2px solid #eee;
+            outline: none;
+            border-radius: 0; /* iOS圆角去除 */
+        }
+        
+        #new-todo:focus { border-bottom-color: var(--accent-color); }
+
+        #todo-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            flex: 1;
+            overflow-y: auto; /* 列表过长可滚动 */
+            padding-bottom: 100px; /* 给下方树留空间 */
+            z-index: 2; /* 保证在树之上 */
+        }
+
+        .todo-item {
+            display: flex;
+            align-items: center;
+            padding: 12px 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .checkbox {
+            min-width: 22px;
+            height: 22px;
+            border: 2px solid #ccc;
+            border-radius: 4px;
+            margin-right: 12px;
+            cursor: pointer;
+        }
+
+        /* === 小树完成区 === */
+        #done-container {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100%;
+            height: 300px; /* 树的高度区域 */
+            pointer-events: none;
+            z-index: 0;
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            overflow: hidden;
+        }
+
+        .tree-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            transition: transform 0.5s;
+        }
+
+        .tree-trunk {
+            position: absolute;
+            bottom: 0;
+            width: 30px;
+            height: 40px;
+            background: #8d6e63;
+            border-radius: 2px;
+            z-index: 1;
+        }
+
+        .done-item {
+            position: absolute;
+            white-space: nowrap;
+            font-size: 12px;
+            padding: 4px 8px;
+            border-radius: 10px;
+            color: #fff;
+            text-decoration: none;
+            opacity: 0;
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 1px 1px 3px rgba(0,0,0,0.1);
+            transform: scale(0);
+        }
+        
+        .done-item.visible { opacity: 1; transform: scale(1); }
+
+        /* ========================================= */
+        /* 📱 移动端适配 (Media Queries) */
+        /* ========================================= */
+        @media (max-width: 768px) {
+            body {
+                flex-direction: column; /* 改为上下布局 */
+            }
+
+            /* 上半部分：便签区 (占屏幕 25% - 优化需求:便签占比变小) */
+            #left-area {
+                flex: none;
+                height: 25vh;
+                width: 100%;
+                border-right: none;
+                border-bottom: 1px dashed #ccc;
+                background-size: 15px 15px;
+            }
+
+            .sticky-note {
+                width: 200px;
+                height: 160px; /* 稍微减小高度 */
+                /* 移动端初始位置通过JS计算，这里CSS仅作fallback */
+                left: 50%; 
+                top: 10px;
+                transform: rotate(-1deg);
+            }
+
+            /* 下半部分：清单区 */
+            #right-area {
+                flex: 1;
+                padding: 20px;
+                border-radius: 20px 20px 0 0;
+                box-shadow: 0 -5px 20px rgba(0,0,0,0.05);
+            }
+
+            /* 树区域适配 */
+            #done-container {
+                height: 250px;
+                bottom: 0;
+            }
+            
+            /* 优化手机触摸体验 */
+            .checkbox {
+                min-width: 25px;
+                height: 25px; 
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 区域1：便签 -->
+    <div id="left-area">
+        <div class="sticky-note" id="myNote">
+            <div class="note-header">👆 按住顶部拖拽</div>
+            <textarea class="note-content" id="noteText" placeholder="写点想法..."></textarea>
+        </div>
+    </div>
+
+    <!-- 区域2：清单 -->
+    <div id="right-area">
+        <div class="header-bar">
+            <input type="date" id="date-picker">
+        </div>
+
+        <div class="todo-input-container">
+            <input type="text" id="new-todo" placeholder="添加待办...">
+        </div>
+
+        <ul id="todo-list"></ul>
+        
+        <!-- 树的容器 -->
+        <div id="done-container">
+            <div class="tree-wrapper" id="tree-wrapper">
+                <div class="tree-trunk"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // === 1. 通用逻辑 (日期/Todo) ===
+        const datePicker = document.getElementById('date-picker');
+        datePicker.value = new Date().toISOString().split('T')[0];
+
+        datePicker.addEventListener('change', (e) => loadData(e.target.value));
+
+        // === 2. 全兼容拖拽逻辑 (支持鼠标 & 手指) ===
+        const note = document.getElementById('myNote');
+        const header = note.querySelector('.note-header');
+        
+        let isDragging = false;
+        let startX, startY, initialLeft, initialTop;
+
+        function getClientPos(e) {
+            if (e.touches && e.touches.length > 0) {
+                return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            }
+            return { x: e.clientX, y: e.clientY };
+        }
+
+        function startDrag(e) {
+            // 优化：防止多指触控导致的跳动
+            if (e.touches && e.touches.length > 1) return;
+            
+            isDragging = true;
+            const pos = getClientPos(e);
+            startX = pos.x;
+            startY = pos.y;
+            
+            // 关键优化：在开始拖拽瞬间，将 CSS 的相对定位/Margin 定位转换为绝对像素定位
+            // 这样可以消除移动端 margin-left: -100px 造成的坐标跳变
+            const rect = note.getBoundingClientRect();
+            const parentRect = document.getElementById('left-area').getBoundingClientRect();
+            
+            // 计算相对于父容器的绝对坐标
+            const absLeft = rect.left - parentRect.left;
+            const absTop = rect.top - parentRect.top;
+
+            // 强制应用绝对坐标并清除 margin
+            note.style.margin = '0'; 
+            note.style.left = absLeft + 'px';
+            note.style.top = absTop + 'px';
+            
+            initialLeft = absLeft;
+            initialTop = absTop;
+            
+            note.style.transition = 'none';
+            note.style.zIndex = 100;
+            
+            if(!e.touches) document.body.style.cursor = 'move';
+        }
+
+        function onDrag(e) {
+            if (!isDragging) return;
+            
+            // 阻止默认滚动
+            if (e.cancelable) e.preventDefault();
+
+            const pos = getClientPos(e);
+            const dx = pos.x - startX;
+            const dy = pos.y - startY;
+            
+            note.style.left = `${initialLeft + dx}px`;
+            note.style.top = `${initialTop + dy}px`;
+        }
+
+        function endDrag() {
+            if(isDragging) {
+                isDragging = false;
+                document.body.style.cursor = 'default';
+                note.style.transition = 'box-shadow 0.2s';
+                saveData();
+            }
+        }
+
+        header.addEventListener('mousedown', startDrag);
+        document.addEventListener('mousemove', onDrag);
+        document.addEventListener('mouseup', endDrag);
+
+        header.addEventListener('touchstart', startDrag, {passive: false});
+        document.addEventListener('touchmove', onDrag, {passive: false});
+        document.addEventListener('touchend', endDrag);
+
+
+        // === 3. 业务逻辑 (Todo & Tree) ===
+        const todoInput = document.getElementById('new-todo');
+        const todoList = document.getElementById('todo-list');
+        const treeWrapper = document.getElementById('tree-wrapper');
+        let todos = [];
+
+        todoInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter' && todoInput.value.trim() !== "") {
+                addTodo(todoInput.value);
+                todoInput.value = '';
+            }
+        });
+
+        todoInput.addEventListener('blur', saveData);
+
+        function addTodo(text) {
+            todos.push({ id: Date.now(), text: text, done: false });
+            render();
+            saveData();
+        }
+
+        window.toggleTodo = function(id) {
+            const t = todos.find(x => x.id === id);
+            if(t) { t.done = !t.done; render(); saveData(); }
+        }
+
+        function render() {
+            todoList.innerHTML = '';
+            
+            // 重绘树（保留树干）
+            const trunk = treeWrapper.querySelector('.tree-trunk');
+            treeWrapper.innerHTML = '';
+            treeWrapper.appendChild(trunk);
+
+            const activeTodos = todos.filter(t => !t.done);
+            const doneTodos = todos.filter(t => t.done);
+
+            activeTodos.forEach(t => {
+                const li = document.createElement('li');
+                li.className = 'todo-item';
+                li.innerHTML = `<div class="checkbox" onclick="toggleTodo(${t.id})"></div><span>${t.text}</span>`;
+                todoList.appendChild(li);
+            });
+
+            renderTree(doneTodos);
+        }
+
+        function renderTree(items) {
+            // 树形参数
+            const itemHeight = 28; // 层高
+            const trunkHeight = 40;
+            
+            // 颜色库 (浅绿、浅棕、森林色系)
+            const colors = [
+                '#95a5a6', '#81c784', '#aed581', '#4db6ac', '#7986cb', '#a1887f', '#9ccc65'
+            ];
+            
+            // 简单的金字塔布局算法: 1, 2, 3...
+            let currentItemIndex = 0;
+            let level = 0;
+            
+            while (currentItemIndex < items.length) {
+                const itemsInLevel = level + 1; // 第0层1个，第1层2个...
+                const levelY = trunkHeight + (level * itemHeight); 
+                
+                for (let i = 0; i < itemsInLevel && currentItemIndex < items.length; i++) {
+                    const item = items[currentItemIndex];
+                    const el = document.createElement('div');
+                    el.className = 'done-item';
+                    el.textContent = item.text;
+                    
+                    // 样式设置
+                    el.style.backgroundColor = colors[currentItemIndex % colors.length];
+                    const randomRotate = (Math.random() - 0.5) * 20; 
+                    
+                    // 计算位置
+                    const actualItemsInThisRow = Math.min(itemsInLevel, items.length - (currentItemIndex - i));
+                    const spacing = 60; // 水平间距
+                    const xOffset = (i - (actualItemsInThisRow - 1) / 2) * spacing;
+                    
+                    el.style.bottom = levelY + 'px';
+                    el.style.left = `calc(50% + ${xOffset}px)`;
+                    // 初始状态
+                    el.style.transform = `translate(-50%, 0) rotate(${randomRotate}deg) scale(0)`;
+                    
+                    // 进场动画
+                    setTimeout(() => {
+                        el.style.transform = `translate(-50%, 0) rotate(${randomRotate}deg) scale(1)`;
+                        el.classList.add('visible');
+                    }, 50 * currentItemIndex);
+                    
+                    treeWrapper.appendChild(el);
+                    currentItemIndex++;
+                }
+                level++;
+            }
+        }
+
+        function saveData() {
+            const data = {
+                todos: todos,
+                noteContent: document.getElementById('noteText').value,
+                notePos: { left: note.style.left, top: note.style.top } 
+            };
+            // 使用 v3 版本号避免与旧版冲突
+            localStorage.setItem('app_v3_' + datePicker.value, JSON.stringify(data));
+        }
+
+        function loadData(date) {
+            // 优先读取 v3，没有则读取 v2 并自动迁移
+            let saved = localStorage.getItem('app_v3_' + date);
+            if(!saved) saved = localStorage.getItem('app_v2_' + date);
+            
+            if (saved) {
+                const data = JSON.parse(saved);
+                todos = data.todos || [];
+                document.getElementById('noteText').value = data.noteContent || "";
+                
+                if (data.notePos) {
+                     // 恢复位置时清除 margin，确保坐标准确
+                     note.style.left = data.notePos.left;
+                     note.style.top = data.notePos.top;
+                     note.style.margin = '0';
+                }
+            } else {
+                todos = [];
+                document.getElementById('noteText').value = "";
+                // 无数据时重置位置
+                if(window.innerWidth > 768) {
+                    note.style.left = '50px';
+                    note.style.top = '50px';
+                    note.style.margin = '0';
+                } else {
+                    // 移动端默认居中
+                    note.style.left = '50%';
+                    note.style.top = '10px';
+                    note.style.margin = '0';
+                    note.style.marginLeft = '-100px'; 
+                }
+            }
+            render();
+        }
+
+        document.getElementById('noteText').addEventListener('input', saveData);
+
+        // 启动
+        loadData(datePicker.value);
+
+    </script>
+</body>
+</html>
